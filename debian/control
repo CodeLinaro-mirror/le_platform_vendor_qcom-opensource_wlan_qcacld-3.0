@@ -1,0 +1,18 @@
+Source: qcacld32-ll-hmt
+Section: kernel
+Priority: optional
+Maintainer: Ben Wang <benw@qti.qualcomm.com>
+Build-Depends: debhelper-compat (= 13),
+               linux-qcom-source,
+               wlan-platform-dlkm-dev
+Standards-Version: 4.6.0
+
+Package: qcacld32-ll-hmt
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Description: Qualcomm Technologies, Inc. WLAN CLD3.0 Driver for HMT (kiwi_v2)
+ Qualcomm Technologies, Inc. WLAN CLD3.0 low latency driver for HMT
+ WLAN chip (qca6797/kiwi_v2). It is a kernel extra module, loaded by
+ init_qti_wlan_auto.service once the system boots up. The WLAN host driver
+ module name is qca6797.ko, which creates two interfaces by default (wlan0
+ and wlan1). Applications can use the wireless interfaces as STA/AP/P2P mode.

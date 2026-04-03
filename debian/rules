@@ -1,0 +1,142 @@
+#!/usr/bin/make -f
+# Source layout (relative to workspace root):
+#   S  (main driver) : wlan/qcacld-3.0          (this directory, CURDIR)
+#   S1 (cmn)         : wlan/qca-wifi-host-cmn   (symlinked as cmn/ inside S)
+#   fw-api           : wlan/fw-api              (../fw-api/ relative to S)
+
+export DH_VERBOSE = 1
+
+# ---------------------------------------------------------------------------
+# Kernel source directory
+# ---------------------------------------------------------------------------
+KERNEL_SRC     ?= /usr/src/kernel
+
+# ---------------------------------------------------------------------------
+# Paths
+# debian/ is placed inside wlan/qcacld-3.0/, so CURDIR == qcacld-3.0 source root.
+# wlan/qcacld-3.0/ already has two committed symlinks:
+#   api  -> ../fw-api
+#   cmn  -> ../qca-wifi-host-cmn
+# wlan-platform-dlkm installs headers + Module.symvers under /usr/include/wlan-platform/
+# ---------------------------------------------------------------------------
+WLAN_ROOT          := $(CURDIR)
+WLAN_COMMON_ROOT   := cmn
+WLAN_COMMON_INC    := $(WLAN_ROOT)/$(WLAN_COMMON_ROOT)
+WLAN_FW_API        := $(CURDIR)/api/
+LINUX_BUILD_TOP    := $(CURDIR)
+WLAN_PLATFORM_PATH := /usr/include/wlan-platform
+WLAN_PLATFORM_INC  := $(WLAN_PLATFORM_PATH)/inc
+DEVICE_WLAN_DIR    := $(CURDIR)/device/qcom/wlan/msm_auto
+
+# ---------------------------------------------------------------------------
+# Module identity  (from BB: _MODNAME / _WLAN_CTRL_NAME / FW_PATH_NAME)
+# ---------------------------------------------------------------------------
+MODNAME         := qca6797
+WLAN_CTRL_NAME  := wlan
+FW_PATH_NAME    := kiwi
+
+# ---------------------------------------------------------------------------
+# Build flags
+# ---------------------------------------------------------------------------
+WLAN_PLATFORM_CFG = \
+	CONFIG_CNSS_OUT_OF_TREE=y \
+	CONFIG_CNSS2=m \
+	CONFIG_CNSS2_QMI=y \
+	CONFIG_CNSS_QMI_SVC=m \
+	CONFIG_CNSS_PLAT_IPC_QMI_SVC=m \
+	CONFIG_CNSS_UTILS=m \
+	CONFIG_CNSS2_CONDITIONAL_POWEROFF=y \
+	WLAN_PLATFORM_INC=$(WLAN_PLATFORM_INC) \
+	CONFIG_AUTO_PLATFORM=y \
+	KBUILD_EXTRA_SYMBOLS=$(WLAN_PLATFORM_PATH)/Module.symvers
+
+HMT_EXTRA_CFG = \
+	CONFIG_CLD_HL_SDIO_CORE=n \
+	CONFIG_CNSS_SDIO=n \
+	CONFIG_QCA_CLD_WLAN=m \
+	CONFIG_QCA_CLD_WLAN_PROFILE=kiwi_v2 \
+	DYNAMIC_SINGLE_CHIP=$(MODNAME) \
+	MODNAME=$(MODNAME) \
+	WLAN_CTRL_NAME=$(WLAN_CTRL_NAME)
+
+WLAN_CFG_OVERRIDE = \
+	CONFIG_WLAN_OPEN_P2P_INTERFACE=y \
+	CONFIG_SUPPORT_P2P_BY_ONE_INTF_WLAN=n \
+	CONFIG_WLAN_PLACEMARKER_PREFIX=108 \
+	CONFIG_CNSS_GENL=n \
+	CONFIG_QCOM_TDLS=n \
+	CONFIG_CFG_MAX_STA_VDEVS=4 \
+	CONFIG_CFG_BMISS_OFFLOAD_MAX_VDEV=4 \
+	CONFIG_BAND_6GHZ=y \
+	CONFIG_CONNECTION_ROAMING_CFG=n \
+	CONFIG_DBR_HOLD_LARGE_MEM=n \
+	CONFIG_DP_MULTIPASS_SUPPORT=n \
+	CONFIG_FEATURE_DELAYED_PEER_OBJ_DESTROY=n
+
+KCFLAGS := -DCFG80211_MLO_KEY_OPERATION_SUPPORT \
+           -DCFG80211_SINGLE_NETDEV_MULTI_LINK_SUPPORT \
+           -DCFG80211_TX_CONTROL_PORT_LINK_SUPPORT \
+           -DCFG80211_11BE_BASIC \
+           -DCFG80211_EXTERNAL_AUTH_MLO_SUPPORT \
+           -DCFG80211_MULTI_AKM_CONNECT_SUPPORT \
+           -Wframe-larger-than=4096
+
+MAKE_ARGS = \
+	WLAN_ROOT=$(WLAN_ROOT) \
+	WLAN_COMMON_ROOT=$(WLAN_COMMON_ROOT) \
+	WLAN_COMMON_INC=$(WLAN_COMMON_INC) \
+	WLAN_FW_API=$(WLAN_FW_API) \
+	$(WLAN_PLATFORM_CFG) \
+	$(HMT_EXTRA_CFG) \
+	$(WLAN_CFG_OVERRIDE) \
+	KCFLAGS="$(KCFLAGS)"
+
+PKG_DIR := $(CURDIR)/debian/qcacld32-ll-hmt
+
+# ---------------------------------------------------------------------------
+# debhelper targets
+# ---------------------------------------------------------------------------
+%:
+	dh $@
+
+# ---------------------------------------------------------------------------
+# Modifies Kbuild before building (applied once, idempotent via grep guards)
+# ---------------------------------------------------------------------------
+override_dh_auto_configure:
+	# None
+
+# ---------------------------------------------------------------------------
+# do_compile equivalent
+# ---------------------------------------------------------------------------
+override_dh_auto_build:
+	$(MAKE) -j$(shell nproc) -C $(KERNEL_SRC) \
+		M=$(WLAN_ROOT) \
+		$(MAKE_ARGS) \
+		modules
+
+# ---------------------------------------------------------------------------
+# do_install equivalent
+# ---------------------------------------------------------------------------
+override_dh_auto_install:
+	# Install kernel modules with strip → /lib/modules/<kver>/<INSTALL_MOD_DIR>/
+	$(MAKE) -C $(KERNEL_SRC) \
+		M=$(WLAN_ROOT) \
+		$(MAKE_ARGS) \
+		INSTALL_MOD_PATH=$(PKG_DIR) \
+		INSTALL_MOD_STRIP=1 \
+		modules_install
+
+	# Create firmware symlink: /lib/firmware/<FW_PATH_NAME> → /firmware/image/<FW_PATH_NAME>
+	install -d $(PKG_DIR)/lib/firmware
+	ln -sf /firmware/image/$(FW_PATH_NAME) \
+		$(PKG_DIR)/lib/firmware/$(FW_PATH_NAME)
+
+	# Install public header → /usr/include/qcacld/
+	install -d $(PKG_DIR)/usr/include/qcacld
+	install -m 0644 \
+		$(WLAN_ROOT)/cmn/utils/nlink/inc/wlan_nlink_common.h \
+		$(PKG_DIR)/usr/include/qcacld/
+
+override_dh_auto_clean:
+	$(MAKE) -C $(KERNEL_SRC) M=$(CURDIR) $(MAKE_ARGS) clean || true
+

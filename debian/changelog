@@ -1,0 +1,10 @@
+qcacld32-ll-hmt (1.0.0) unstable; urgency=medium
+
+  * Builds out-of-tree kernel module qca6797.ko (kiwi_v2 profile)
+    for HastingsPrime/HMT WLAN chip.
+  * Creates /lib/firmware/kiwi symlink pointing to /firmware/image/kiwi.
+  * Installs public header wlan_nlink_common.h to /usr/include/qcacld/.
+  * Build-depends on wlan-platform-dlkm-dev for Module.symvers and
+    platform headers (CONFIG_CNSS2, CONFIG_CNSS_UTILS, etc.).
+
+ -- Ben Wang <benw@qti.qualcomm.com>  Mon, 31 Mar 2026 09:00:00 +0000
