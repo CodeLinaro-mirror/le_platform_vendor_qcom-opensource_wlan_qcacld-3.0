@@ -126,9 +126,9 @@ override_dh_auto_install:
 		INSTALL_MOD_STRIP=1 \
 		modules_install
 
-	# Create firmware symlink: /lib/firmware/<FW_PATH_NAME> → /firmware/image/<FW_PATH_NAME>
+	# Create firmware symlink: /lib/firmware/qcom/image/<FW_PATH_NAME> → /firmware/image/<FW_PATH_NAME>
 	install -d $(PKG_DIR)/lib/firmware
-	ln -sf /firmware/image/$(FW_PATH_NAME) \
+	ln -sf /lib/firmware/qcom/image/$(FW_PATH_NAME) \
 		$(PKG_DIR)/lib/firmware/$(FW_PATH_NAME)
 
 	# Install public header → /usr/include/qcacld/
